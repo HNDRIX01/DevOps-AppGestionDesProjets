@@ -2,10 +2,13 @@
 pipeline {
     agent any
 
+    environment {
+        IMAGE_NAME = 'khalilbenmaati/gestion-backend:1.0'
+    }
+
     stages {
         stage('Checkout') {
             steps {
-                echo 'Recuperation du projet depuis GitHub'
                 checkout scm
             }
         }
@@ -13,7 +16,6 @@ pipeline {
         stage('Tests unitaires') {
             steps {
                 dir('backend') {
-                    echo 'Execution des tests unitaires'
                     sh 'mvn -B test'
                 }
             }
@@ -22,7 +24,6 @@ pipeline {
         stage('Build') {
             steps {
                 dir('backend') {
-                    echo 'Creation du livrable'
                     sh 'mvn -B -DskipTests package'
                 }
             }
@@ -34,6 +35,35 @@ pipeline {
                                  fingerprint: true
             }
         }
+
+        stage('Docker Build') {
+            steps {
+                dir('backend') {
+                    sh 'docker build -t $IMAGE_NAME .'
+                }
+            }
+        }
+
+        stage('Docker Push') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-credentials',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                        set +x
+                        export DOCKER_CONFIG=$(mktemp -d)
+                        trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+
+                        echo "$DOCKER_TOKEN" | docker login -u "$DOCKER_USER" --password-stdin
+                        docker push "$IMAGE_NAME"
+                    '''
+                }
+            }
+        }
     }
 }
-//thousand day, thousand night, hope I embody the spirit, and continue this fight
+
